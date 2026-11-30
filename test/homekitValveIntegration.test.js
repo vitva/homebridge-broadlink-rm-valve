@@ -98,6 +98,44 @@ describe('real HAP-NodeJS Valve integration', () => {
     expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
   });
 
+  it('restores persisted Active/InUse state after accessory reconstruction without resending by default', async () => {
+    const { platform, device } = setup({
+      hideLearnButton: true,
+      hideScanFrequencyButton: true,
+      accessories: [{
+        type: 'valve',
+        name: 'Persistent HAP valve',
+        persistState: true,
+        data: { open: 'AABB', close: 'CCDD' }
+      }]
+    });
+    const accessories = await new Promise((resolve, reject) => {
+      platform.accessories(resolve).catch(reject);
+    });
+    const firstInstance = accessories[0];
+    const active = firstInstance.serviceManager.getCharacteristic(hap.Characteristic.Active);
+
+    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+
+    const Valve = require('../accessories/valve');
+    const restored = new Valve(() => {}, {
+      name: 'Persistent HAP valve',
+      persistState: true,
+      data: { open: 'AABB', close: 'CCDD' }
+    });
+
+    expect(restored.state.active).to.equal(hap.Characteristic.Active.ACTIVE);
+    expect(restored.state.inUse).to.equal(hap.Characteristic.InUse.IN_USE);
+
+    await new Promise(resolve => setTimeout(resolve, 250));
+    expect(restored.serviceManager.getCharacteristic(hap.Characteristic.Active).value)
+      .to.equal(hap.Characteristic.Active.ACTIVE);
+    expect(restored.serviceManager.getCharacteristic(hap.Characteristic.InUse).value)
+      .to.equal(hap.Characteristic.InUse.IN_USE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+  });
+
   it('accepts a SetDuration write and reports the configured timer value to HomeKit', async () => {
     const { accessory } = await getValve();
     const duration = accessory.serviceManager.getCharacteristic(hap.Characteristic.SetDuration);
