@@ -211,5 +211,40 @@ describe('valveAccessory', () => {
     expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
     expect(valve.state.inUse).to.equal(Characteristic.InUse.NOT_IN_USE);
   });
+  it('uses the real HAP ServiceManager for HomeKit characteristic reads and writes', async () => {
+    const { device } = setup();
+    const valve = new Valve(log, {
+      name: 'Real HAP water valve',
+      host: device.host.address,
+      persistState: false,
+      data: { open: 'AABB', close: 'DDEE' }
+    }, 'ServiceManager');
+
+    const active = valve.serviceManager.getCharacteristic(Characteristic.Active);
+    const inUse = valve.serviceManager.getCharacteristic(Characteristic.InUse);
+
+    await new Promise((resolve, reject) => {
+      active.setValue(Characteristic.Active.ACTIVE, error => error ? reject(error) : resolve());
+    });
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+    expect(active.value).to.equal(Characteristic.Active.ACTIVE);
+    expect(inUse.value).to.equal(Characteristic.InUse.IN_USE);
+
+    const activeValue = await new Promise((resolve, reject) => {
+      active.getValue((error, value) => error ? reject(error) : resolve(value));
+    });
+    const inUseValue = await new Promise((resolve, reject) => {
+      inUse.getValue((error, value) => error ? reject(error) : resolve(value));
+    });
+    expect(activeValue).to.equal(Characteristic.Active.ACTIVE);
+    expect(inUseValue).to.equal(Characteristic.InUse.IN_USE);
+
+    await new Promise((resolve, reject) => {
+      active.setValue(Characteristic.Active.INACTIVE, error => error ? reject(error) : resolve());
+    });
+    expect(device.sentHexCodes).to.deep.equal(['AABB', 'DDEE']);
+    expect(active.value).to.equal(Characteristic.Active.INACTIVE);
+    expect(inUse.value).to.equal(Characteristic.InUse.NOT_IN_USE);
+  });
 
 });
