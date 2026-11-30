@@ -158,8 +158,10 @@ describe('valveAccessory', () => {
 
     expect(firstError).to.be.an('error');
     expect(firstError.message).to.include('Simulated Broadlink transport failure');
-    expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
-    expect(valve.state.inUse).to.equal(Characteristic.InUse.NOT_IN_USE);
+    // No command has succeeded yet, so the physical valve state is unknown.
+    // Do not invent an INACTIVE state after the first transmission fails.
+    expect(valve.state.active).to.equal(undefined);
+    expect(valve.state.inUse).to.equal(undefined);
     expect(valve.serviceManager.getCharacteristic(Characteristic.Active).value)
       .to.equal(Characteristic.Active.INACTIVE);
 
