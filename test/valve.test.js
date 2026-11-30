@@ -241,6 +241,19 @@ describe('valveAccessory', () => {
     expect(device.sentHexCodes).to.deep.equal(['AABB', 'DDEE']);
     expect(active.value).to.equal(Characteristic.Active.INACTIVE);
     expect(inUse.value).to.equal(Characteristic.InUse.NOT_IN_USE);
+
+    device.sendData = () => {
+      throw new Error('Simulated HAP transport failure');
+    };
+    const writeError = await new Promise(resolve => {
+      active.setValue(Characteristic.Active.ACTIVE, error => resolve(error));
+    });
+    expect(writeError).to.be.an('error');
+    expect(writeError.message).to.include('Simulated HAP transport failure');
+    expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
+    expect(valve.state.inUse).to.equal(Characteristic.InUse.NOT_IN_USE);
+    expect(active.value).to.equal(Characteristic.Active.INACTIVE);
+    expect(inUse.value).to.equal(Characteristic.InUse.NOT_IN_USE);
   });
 
 });
