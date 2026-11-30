@@ -59,20 +59,23 @@ describe('real HAP-NodeJS Valve integration', () => {
     const originalSendData = device.sendData;
     const failure = new Error('simulated RM transport outage');
 
+    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+
     device.sendData = async () => { throw failure; };
     let receivedError;
     try {
-      await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+      await writeCharacteristic(active, hap.Characteristic.Active.INACTIVE);
     } catch (error) {
       receivedError = error;
     }
 
     expect(receivedError).to.equal(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
-    expect(accessory.state.active).to.equal(undefined);
-    expect(accessory.state.inUse).to.equal(undefined);
+    expect(accessory.state.active).to.equal(hap.Characteristic.Active.ACTIVE);
+    expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.IN_USE);
+    expect(await active.handleGetRequest()).to.equal(hap.Characteristic.Active.ACTIVE);
 
     device.sendData = originalSendData;
-    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
     await writeCharacteristic(active, hap.Characteristic.Active.INACTIVE);
 
     expect(device.sentHexCodes).to.deep.equal(['AABB', 'CCDD']);
