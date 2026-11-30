@@ -67,7 +67,7 @@ describe('real HAP-NodeJS Valve integration', () => {
       receivedError = error;
     }
 
-    expect(receivedError).to.equal(failure);
+    expect(receivedError).to.equal(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     expect(accessory.state.active).to.equal(undefined);
     expect(accessory.state.inUse).to.equal(undefined);
 
