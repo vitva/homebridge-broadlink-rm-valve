@@ -129,6 +129,30 @@ describe('real HAP-NodeJS Valve integration', () => {
     expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
   });
 
+  it('does not report the valve closed when the automatic close transmission fails', async () => {
+    const { accessory, device } = await getValve();
+    const active = accessory.serviceManager.getCharacteristic(hap.Characteristic.Active);
+    const duration = accessory.serviceManager.getCharacteristic(hap.Characteristic.SetDuration);
+    const originalSendData = device.sendData;
+
+    await writeCharacteristic(duration, 1);
+    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    device.sendData = async (buffer, logLevel, hexCode) => {
+      if (hexCode === 'CCDD') {
+        throw new Error('simulated automatic close transport failure');
+      }
+      return originalSendData.call(device, buffer, logLevel, hexCode);
+    };
+
+    await new Promise(resolve => setTimeout(resolve, 1200));
+
+    expect(accessory.state.active).to.equal(hap.Characteristic.Active.ACTIVE);
+    expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.IN_USE);
+    expect(await active.handleGetRequest()).to.equal(hap.Characteristic.Active.ACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+    expect(accessory.closeTimer).to.equal(null);
+  });
+
   it('restores persisted Active/InUse state after accessory reconstruction without resending by default', async () => {
     const { platform, device } = setup({
       hideLearnButton: true,
