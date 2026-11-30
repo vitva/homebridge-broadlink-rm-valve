@@ -53,6 +53,34 @@ describe('real HAP-NodeJS Valve integration', () => {
     expect(await inUse.handleGetRequest()).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
   });
 
+  it('runs the configured “Насос” testMode valve through real HAP writes without any RM traffic', async () => {
+    const { platform, device } = setup({
+      hideLearnButton: true,
+      hideScanFrequencyButton: true,
+      accessories: [{
+        type: 'valve',
+        name: 'Насос',
+        testMode: true,
+        persistState: false
+      }]
+    });
+    const accessories = await new Promise((resolve, reject) => {
+      platform.accessories(resolve).catch(reject);
+    });
+    const valve = accessories[0];
+    const service = valve.getServices().find(item => item.UUID === hap.Service.Valve.UUID);
+    const active = service.getCharacteristic(hap.Characteristic.Active);
+
+    require('../helpers/getDevice').resetDevices();
+    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    await writeCharacteristic(active, hap.Characteristic.Active.INACTIVE);
+
+    expect(device.sentHexCodes).to.deep.equal([]);
+    expect(await active.handleGetRequest()).to.equal(hap.Characteristic.Active.INACTIVE);
+    expect(await service.getCharacteristic(hap.Characteristic.InUse).handleGetRequest())
+      .to.equal(hap.Characteristic.InUse.NOT_IN_USE);
+  });
+
   it('passes Broadlink transmission errors back through the HAP write and recovers for the next command', async () => {
     const { accessory, device } = await getValve();
     const active = accessory.serviceManager.getCharacteristic(hap.Characteristic.Active);
