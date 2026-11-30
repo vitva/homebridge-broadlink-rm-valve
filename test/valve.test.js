@@ -230,12 +230,8 @@ describe('valveAccessory', () => {
     expect(active.value).to.equal(Characteristic.Active.ACTIVE);
     expect(inUse.value).to.equal(Characteristic.InUse.IN_USE);
 
-    const activeValue = await new Promise((resolve, reject) => {
-      active.getValue((error, value) => error ? reject(error) : resolve(value));
-    });
-    const inUseValue = await new Promise((resolve, reject) => {
-      inUse.getValue((error, value) => error ? reject(error) : resolve(value));
-    });
+    const activeValue = await active.handleGetRequest();
+    const inUseValue = await inUse.handleGetRequest();
     expect(activeValue).to.equal(Characteristic.Active.ACTIVE);
     expect(inUseValue).to.equal(Characteristic.InUse.IN_USE);
 
