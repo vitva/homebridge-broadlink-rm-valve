@@ -91,6 +91,43 @@ describe('RF and IR command transmission simulation', () => {
 });
 
 
+
+describe('shared Broadlink device command lock', () => {
+  it('serializes concurrent accessory sends until each asynchronous RM transport callback completes', async () => {
+    const { device } = setup();
+    const { addDevice } = require('../../helpers/getDevice');
+    device.mutex = undefined;
+    addDevice(device);
+
+    let activeSends = 0;
+    let maximumConcurrentSends = 0;
+    const sequence = [];
+    device.sendData = async (buffer, logLevel, hexCode) => {
+      activeSends += 1;
+      maximumConcurrentSends = Math.max(maximumConcurrentSends, activeSends);
+      sequence.push(`start:${hexCode}`);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      sequence.push(`end:${hexCode}`);
+      activeSends -= 1;
+    };
+
+    await Promise.all(['AABB', 'CCDD', 'EEFF'].map(hexData => sendData({
+      host: device.host.address,
+      hexData,
+      log: () => {},
+      name: 'Concurrent RM send',
+      logLevel: 6
+    })));
+
+    expect(maximumConcurrentSends).to.equal(1);
+    expect(sequence).to.deep.equal([
+      'start:AABB', 'end:AABB',
+      'start:CCDD', 'end:CCDD',
+      'start:EEFF', 'end:EEFF'
+    ]);
+  });
+});
+
 describe('Broadlink transport failures', () => {
   it('rejects when no Broadlink device is available', async () => {
     const { resetDevices } = require('../../helpers/getDevice');
