@@ -18,19 +18,15 @@ The valve accessory is command-based. Broadlink RM devices send IR/RF commands b
 
 ## Install
 
-The recommended installation is from npm:
+The recommended installation is from npm. In Homebridge Config UI, open **Plugins → Search Plugins**, search for `homebridge-broadlink-rm-valve`, and select **Install**.
+
+You can also install the npm package from the Homebridge server terminal:
 
 ```sh
 npm install -g homebridge-broadlink-rm-valve
 ```
 
-You can also install it in Homebridge Config UI by opening **Plugins → Install Plugin** and searching for `homebridge-broadlink-rm-valve`.
-
-For a direct GitHub installation, use **Plugins → Install custom plugin** and enter:
-
-`https://github.com/vitva/homebridge-broadlink-rm-valve.git`
-
-Or from the Homebridge server terminal:
+For installation directly from GitHub (instead of the published npm package), run this command in the Homebridge server terminal:
 
 ```sh
 npm install -g https://github.com/vitva/homebridge-broadlink-rm-valve.git
