@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.21-valve.15] - 2026-11-30
+
+### Release correction
+- Publish the already-tested HomeKit relay reliability changes under a fresh version and release tag.
+- Keep the Broadlink RM device as an ordinary relay controlling the pump; no motorized-valve behavior is introduced.
+- No runtime behavior or dependencies changed from the validated 4.4.21-valve.14 source.
+
+### Validation
+- Re-run the Node.js 22, 24, and 26 test matrix, ESLint, Homebridge 2.5.1 virtual Valve startup, and npm archive audit before publication.
+
+
 ## [4.4.21-valve.14] - 2026-11-30
 
 ### Tests and Reliability
