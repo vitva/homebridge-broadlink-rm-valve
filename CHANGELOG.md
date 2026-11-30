@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4.21-valve.14] - 2026-11-30
+
+### Tests and Reliability
+- Expand the virtual HomeKit laboratory for the Broadlink RM relay controlling the pump.
+- Add real HAP `ServiceManager` characteristic read/write coverage for the HomeKit Valve service.
+- Verify `Active` and `InUse` synchronization, transport-error handling, and preservation of the last confirmed relay state.
+- Exercise automatic relay shutdown, manual commands, state restoration, and concurrent HomeKit requests.
+- Add Homebridge 2.5.1 bridge startup smoke tests, including a virtual HomeKit Valve accessory.
+
+### Compatibility and Validation
+- Verify the test matrix on Node.js 22, 24, and 26.
+- Pass 213 automated tests and ESLint on all three Node.js versions.
+- Pass full and production dependency audits with zero reported vulnerabilities.
+- Verify the release-candidate npm archive: all 103 packaged files match the tested Git source.
+
+### Notes
+- The HomeKit Valve service represents an ordinary Broadlink RM relay controlling a pump; it is not a motorized valve.
+- When a Broadlink command fails, the accessory preserves the last confirmed state rather than reporting an unconfirmed transition.
+- Virtual tests do not verify physical Broadlink radio communication, relay/pump operation, or real Apple Home pairing.
+
 ## [4.4.21-valve.12] - 2026-11-25
 
 ### Fixed
