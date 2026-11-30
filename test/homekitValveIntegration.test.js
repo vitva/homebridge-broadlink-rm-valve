@@ -143,8 +143,23 @@ describe('real HAP-NodeJS Valve integration', () => {
     const { accessory } = await getValve();
     const duration = accessory.serviceManager.getCharacteristic(hap.Characteristic.SetDuration);
 
-    await writeCharacteristic(duration, 30);
-    expect(await duration.handleGetRequest()).to.equal(30);
-    expect(accessory.state.setDuration).to.equal(30);
+    expect(duration.props.minValue).to.equal(0);
+    expect(duration.props.maxValue).to.equal(3600);
+    expect(duration.props.minStep).to.equal(1);
+
+    await writeCharacteristic(duration, 300);
+    expect(await duration.handleGetRequest()).to.equal(300);
+    expect(accessory.state.setDuration).to.equal(300);
+
+    await writeCharacteristic(duration, 3600);
+    expect(await duration.handleGetRequest()).to.equal(3600);
+    let rangeError;
+    try {
+      await writeCharacteristic(duration, 3601);
+    } catch (error) {
+      rangeError = error;
+    }
+    expect(rangeError).to.be.instanceOf(Error);
+    expect(accessory.state.setDuration).to.equal(3600);
   });
 });
