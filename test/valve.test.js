@@ -248,8 +248,8 @@ describe('valveAccessory', () => {
     const writeError = await new Promise(resolve => {
       active.setValue(Characteristic.Active.ACTIVE, error => resolve(error));
     });
-    expect(writeError).to.be.an('error');
-    expect(writeError.message).to.include('Simulated HAP transport failure');
+    // HAP maps a failed accessory write to SERVICE_COMMUNICATION_FAILURE.
+    expect(writeError).to.equal(-70402);
     expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
     expect(valve.state.inUse).to.equal(Characteristic.InUse.NOT_IN_USE);
     expect(active.value).to.equal(Characteristic.Active.INACTIVE);
