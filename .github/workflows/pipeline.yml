@@ -157,13 +157,15 @@ jobs:
               exit 1
             fi
             if grep -Fq "Adding Accessory valve" "$runtime_root/virtual-valve-homebridge.log" &&
-               grep -Fq "CI Virtual Valve" "$runtime_root/virtual-valve-homebridge.log"; then
+               grep -Fq "CI Virtual Valve" "$runtime_root/virtual-valve-homebridge.log" &&
+               grep -Fq "is running on port 51827" "$runtime_root/virtual-valve-homebridge.log"; then
               break
             fi
             sleep 1
           done
           if ! grep -Fq "Adding Accessory valve" "$runtime_root/virtual-valve-homebridge.log" ||
-             ! grep -Fq "CI Virtual Valve" "$runtime_root/virtual-valve-homebridge.log"; then
+             ! grep -Fq "CI Virtual Valve" "$runtime_root/virtual-valve-homebridge.log" ||
+             ! grep -Fq "is running on port 51827" "$runtime_root/virtual-valve-homebridge.log"; then
             kill "$homebridge_pid" 2>/dev/null
             wait "$homebridge_pid" 2>/dev/null
             cat "$runtime_root/virtual-valve-homebridge.log"
