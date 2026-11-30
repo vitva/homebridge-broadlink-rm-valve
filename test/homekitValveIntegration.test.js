@@ -92,7 +92,7 @@ describe('real HAP-NodeJS Valve integration', () => {
 
     await Promise.all(writes);
 
-    const expected = Array.from({ length: 100 }, (_, index => index % 2 === 0 ? 'AABB' : 'CCDD'));
+    const expected = Array.from({ length: 100 }, (_, index) => index % 2 === 0 ? 'AABB' : 'CCDD');
     expect(device.sentHexCodes).to.deep.equal(expected);
     expect(accessory.state.active).to.equal(hap.Characteristic.Active.INACTIVE);
     expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
