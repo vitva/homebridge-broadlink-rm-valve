@@ -1,0 +1,109 @@
+const { expect } = require('chai');
+const hap = require('@homebridge/hap-nodejs');
+const { setup } = require('./helpers/setup');
+
+const writeCharacteristic = (characteristic, value) => new Promise((resolve, reject) => {
+  characteristic.setValue(value, error => error ? reject(error) : resolve());
+});
+
+const getValve = async (config = {}) => {
+  const { platform, device } = setup({
+    hideLearnButton: true,
+    hideScanFrequencyButton: true,
+    accessories: [{
+      type: 'valve',
+      name: 'HAP integration valve',
+      persistState: false,
+      data: { open: 'AABB', close: 'CCDD' },
+      ...config
+    }]
+  });
+  const accessories = await new Promise((resolve, reject) => {
+    platform.accessories(resolve).catch(reject);
+  });
+  return { accessory: accessories[0], device };
+};
+
+describe('real HAP-NodeJS Valve integration', () => {
+  it('publishes the HomeKit Valve service and exposes readable/writable characteristics', async () => {
+    const { accessory, device } = await getValve();
+    const service = accessory.getServices().find(item => item.UUID === hap.Service.Valve.UUID);
+
+    expect(service).to.exist;
+    const active = service.getCharacteristic(hap.Characteristic.Active);
+    const inUse = service.getCharacteristic(hap.Characteristic.InUse);
+    const valveType = service.getCharacteristic(hap.Characteristic.ValveType);
+    const duration = service.getCharacteristic(hap.Characteristic.SetDuration);
+    const remaining = service.getCharacteristic(hap.Characteristic.RemainingDuration);
+
+    expect(active).to.exist;
+    expect(inUse).to.exist;
+    expect(valveType.value).to.equal(hap.Characteristic.ValveType.WATER_FAUCET);
+    expect(duration.value).to.equal(0);
+    expect(remaining.value).to.equal(0);
+
+    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+    expect(await active.handleGetRequest()).to.equal(hap.Characteristic.Active.ACTIVE);
+    expect(await inUse.handleGetRequest()).to.equal(hap.Characteristic.InUse.IN_USE);
+
+    await writeCharacteristic(active, hap.Characteristic.Active.INACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB', 'CCDD']);
+    expect(await active.handleGetRequest()).to.equal(hap.Characteristic.Active.INACTIVE);
+    expect(await inUse.handleGetRequest()).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
+  });
+
+  it('passes Broadlink transmission errors back through the HAP write and recovers for the next command', async () => {
+    const { accessory, device } = await getValve();
+    const active = accessory.serviceManager.getCharacteristic(hap.Characteristic.Active);
+    const originalSendData = device.sendData;
+    const failure = new Error('simulated RM transport outage');
+
+    device.sendData = async () => { throw failure; };
+    let receivedError;
+    try {
+      await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    } catch (error) {
+      receivedError = error;
+    }
+
+    expect(receivedError).to.equal(failure);
+    expect(accessory.state.active).to.equal(undefined);
+    expect(accessory.state.inUse).to.equal(undefined);
+
+    device.sendData = originalSendData;
+    await writeCharacteristic(active, hap.Characteristic.Active.ACTIVE);
+    await writeCharacteristic(active, hap.Characteristic.Active.INACTIVE);
+
+    expect(device.sentHexCodes).to.deep.equal(['AABB', 'CCDD']);
+    expect(accessory.state.active).to.equal(hap.Characteristic.Active.INACTIVE);
+    expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
+  });
+
+  it('serializes a burst of 100 concurrent HomeKit open/close writes without reordering commands', async () => {
+    const { accessory, device } = await getValve();
+    const active = accessory.serviceManager.getCharacteristic(hap.Characteristic.Active);
+    const writes = Array.from({ length: 100 }, (_, index) =>
+      writeCharacteristic(
+        active,
+        index % 2 === 0 ? hap.Characteristic.Active.ACTIVE : hap.Characteristic.Active.INACTIVE
+      )
+    );
+
+    await Promise.all(writes);
+
+    const expected = Array.from({ length: 100 }, (_, index => index % 2 === 0 ? 'AABB' : 'CCDD'));
+    expect(device.sentHexCodes).to.deep.equal(expected);
+    expect(accessory.state.active).to.equal(hap.Characteristic.Active.INACTIVE);
+    expect(accessory.state.inUse).to.equal(hap.Characteristic.InUse.NOT_IN_USE);
+  });
+
+  it('accepts a SetDuration write and reports the configured timer value to HomeKit', async () => {
+    const { accessory } = await getValve();
+    const duration = accessory.serviceManager.getCharacteristic(hap.Characteristic.SetDuration);
+
+    await writeCharacteristic(duration, 30);
+    expect(await duration.handleGetRequest()).to.equal(30);
+    expect(accessory.state.setDuration).to.equal(30);
+  });
+});
