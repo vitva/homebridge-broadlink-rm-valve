@@ -139,6 +139,8 @@ describe('valveAccessory', () => {
       data: { open: 'AABB', close: 'DDEE' }
     }, 'FakeServiceManager');
 
+    const initialActiveCharacteristicValue = valve.serviceManager
+      .getCharacteristic(Characteristic.Active).value;
     const originalSendData = device.sendData.bind(device);
     let failNextSend = true;
     device.sendData = (hexBufferData, debug, originalHexString) => {
@@ -163,7 +165,7 @@ describe('valveAccessory', () => {
     expect(valve.state.active).to.equal(undefined);
     expect(valve.state.inUse).to.equal(undefined);
     expect(valve.serviceManager.getCharacteristic(Characteristic.Active).value)
-      .to.equal(Characteristic.Active.INACTIVE);
+      .to.equal(initialActiveCharacteristicValue);
 
     await setActive(valve, Characteristic.Active.ACTIVE);
     expect(device.sentHexCodes).to.deep.equal(['AABB']);
