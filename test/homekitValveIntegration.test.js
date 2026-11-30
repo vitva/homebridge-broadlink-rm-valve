@@ -181,13 +181,9 @@ describe('real HAP-NodeJS Valve integration', () => {
 
     await writeCharacteristic(duration, 3600);
     expect(await duration.handleGetRequest()).to.equal(3600);
-    let rangeError;
-    try {
-      await writeCharacteristic(duration, 3601);
-    } catch (error) {
-      rangeError = error;
-    }
-    expect(rangeError).to.be.instanceOf(Error);
+    // HAP-NodeJS clamps out-of-range numeric writes to the declared maximum.
+    await writeCharacteristic(duration, 3601);
+    expect(await duration.handleGetRequest()).to.equal(3600);
     expect(accessory.state.setDuration).to.equal(3600);
   });
 });
