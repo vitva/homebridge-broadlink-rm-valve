@@ -129,4 +129,131 @@ describe('valveAccessory', () => {
     expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
     expect(valve.closeTimer).to.equal(null);
   });
+
+  it('keeps HomeKit state unchanged after a transport failure and recovers on retry', async () => {
+    const { device } = setup();
+    const valve = new Valve(null, {
+      name: 'Recoverable water valve',
+      host: device.host.address,
+      persistState: false,
+      data: { open: 'AABB', close: 'DDEE' }
+    }, 'FakeServiceManager');
+
+    const initialActiveCharacteristicValue = valve.serviceManager
+      .getCharacteristic(Characteristic.Active).value;
+    const originalSendData = device.sendData.bind(device);
+    let failNextSend = true;
+    device.sendData = (hexBufferData, debug, originalHexString) => {
+      if (failNextSend) {
+        failNextSend = false;
+        throw new Error('Simulated Broadlink transport failure');
+      }
+      return originalSendData(hexBufferData, debug, originalHexString);
+    };
+
+    let firstError;
+    try {
+      await setActive(valve, Characteristic.Active.ACTIVE);
+    } catch (error) {
+      firstError = error;
+    }
+
+    expect(firstError).to.be.an('error');
+    expect(firstError.message).to.include('Simulated Broadlink transport failure');
+    // No command has succeeded yet, so the physical valve state is unknown.
+    // Do not invent an INACTIVE state after the first transmission fails.
+    expect(valve.state.active).to.equal(undefined);
+    expect(valve.state.inUse).to.equal(undefined);
+    expect(valve.serviceManager.getCharacteristic(Characteristic.Active).value)
+      .to.equal(initialActiveCharacteristicValue);
+
+    await setActive(valve, Characteristic.Active.ACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+    expect(valve.state.active).to.equal(Characteristic.Active.ACTIVE);
+    expect(valve.state.inUse).to.equal(Characteristic.InUse.IN_USE);
+  });
+
+  it('keeps an open valve state when a close command fails, then closes after retry', async () => {
+    const { device } = setup();
+    const valve = new Valve(null, {
+      name: 'Close retry water valve',
+      host: device.host.address,
+      persistState: false,
+      data: { open: 'AABB', close: 'DDEE' }
+    }, 'FakeServiceManager');
+
+    await setActive(valve, Characteristic.Active.ACTIVE);
+    const originalSendData = device.sendData.bind(device);
+    let failClose = true;
+    device.sendData = (hexBufferData, debug, originalHexString) => {
+      if (originalHexString === 'DDEE' && failClose) {
+        failClose = false;
+        throw new Error('Simulated close transmission failure');
+      }
+      return originalSendData(hexBufferData, debug, originalHexString);
+    };
+
+    let closeError;
+    try {
+      await setActive(valve, Characteristic.Active.INACTIVE);
+    } catch (error) {
+      closeError = error;
+    }
+
+    expect(closeError).to.be.an('error');
+    expect(valve.state.active).to.equal(Characteristic.Active.ACTIVE);
+    expect(valve.state.inUse).to.equal(Characteristic.InUse.IN_USE);
+    expect(valve.serviceManager.getCharacteristic(Characteristic.Active).value)
+      .to.equal(Characteristic.Active.ACTIVE);
+
+    await setActive(valve, Characteristic.Active.INACTIVE);
+    expect(device.sentHexCodes).to.deep.equal(['AABB', 'DDEE']);
+    expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
+    expect(valve.state.inUse).to.equal(Characteristic.InUse.NOT_IN_USE);
+  });
+  it('uses the real HAP ServiceManager for HomeKit characteristic reads and writes', async () => {
+    const { device } = setup();
+    const valve = new Valve(log, {
+      name: 'Real HAP water valve',
+      host: device.host.address,
+      persistState: false,
+      data: { open: 'AABB', close: 'DDEE' }
+    }, 'ServiceManager');
+
+    const active = valve.serviceManager.getCharacteristic(Characteristic.Active);
+    const inUse = valve.serviceManager.getCharacteristic(Characteristic.InUse);
+
+    await new Promise((resolve, reject) => {
+      active.setValue(Characteristic.Active.ACTIVE, error => error ? reject(error) : resolve());
+    });
+    expect(device.sentHexCodes).to.deep.equal(['AABB']);
+    expect(active.value).to.equal(Characteristic.Active.ACTIVE);
+    expect(inUse.value).to.equal(Characteristic.InUse.IN_USE);
+
+    const activeValue = await active.handleGetRequest();
+    const inUseValue = await inUse.handleGetRequest();
+    expect(activeValue).to.equal(Characteristic.Active.ACTIVE);
+    expect(inUseValue).to.equal(Characteristic.InUse.IN_USE);
+
+    await new Promise((resolve, reject) => {
+      active.setValue(Characteristic.Active.INACTIVE, error => error ? reject(error) : resolve());
+    });
+    expect(device.sentHexCodes).to.deep.equal(['AABB', 'DDEE']);
+    expect(active.value).to.equal(Characteristic.Active.INACTIVE);
+    expect(inUse.value).to.equal(Characteristic.InUse.NOT_IN_USE);
+
+    device.sendData = () => {
+      throw new Error('Simulated HAP transport failure');
+    };
+    const writeError = await new Promise(resolve => {
+      active.setValue(Characteristic.Active.ACTIVE, error => resolve(error));
+    });
+    // HAP maps a failed accessory write to SERVICE_COMMUNICATION_FAILURE.
+    expect(writeError).to.equal(-70402);
+    expect(valve.state.active).to.equal(Characteristic.Active.INACTIVE);
+    expect(valve.state.inUse).to.equal(Characteristic.InUse.NOT_IN_USE);
+    expect(active.value).to.equal(Characteristic.Active.INACTIVE);
+    expect(inUse.value).to.equal(Characteristic.InUse.NOT_IN_USE);
+  });
+
 });

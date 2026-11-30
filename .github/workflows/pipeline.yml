@@ -46,7 +46,6 @@ jobs:
       - name: Run test suite
         run: npm test
       - name: Run real Homebridge 2 bridge startup smoke test
-        if: matrix.node_version == 22
         run: |
           set -euo pipefail
           runtime_root="$RUNNER_TEMP/homebridge-runtime"
@@ -104,6 +103,80 @@ jobs:
           cat "$runtime_root/homebridge.log"
           if [ "$status" -ne 0 ]; then
             echo "Homebridge did not shut down cleanly (status $status)."
+            exit "$status"
+          fi
+      - name: Run Homebridge 2 with a virtual HomeKit Valve accessory
+        run: |
+          set -euo pipefail
+          runtime_root="$RUNNER_TEMP/homebridge-runtime"
+          valve_storage="$runtime_root/valve-storage"
+          mkdir -p "$valve_storage"
+          cat > "$valve_storage/config.json" <<'JSON'
+          {
+            "bridge": {
+              "name": "Broadlink Valve Runtime",
+              "username": "CC:22:3D:E3:CE:31",
+              "port": 51827,
+              "pin": "031-45-155"
+            },
+            "accessories": [],
+            "platforms": [
+              {
+                "platform": "BroadlinkRM",
+                "name": "Broadlink RM",
+                "isUnitTest": true,
+                "logLevel": "debug",
+                "hideLearnButton": true,
+                "hideScanFrequencyButton": true,
+                "accessories": [
+                  {
+                    "name": "CI Virtual Valve",
+                    "type": "valve",
+                    "testMode": true,
+                    "persistState": false
+                  }
+                ]
+              }
+            ]
+          }
+          JSON
+          set +e
+          "$runtime_root/node_modules/.bin/homebridge" \
+            -U "$valve_storage" \
+            -P "$runtime_root/node_modules" \
+            > "$runtime_root/virtual-valve-homebridge.log" 2>&1 &
+          homebridge_pid=$!
+          for attempt in $(seq 1 45); do
+            if ! kill -0 "$homebridge_pid" 2>/dev/null; then
+              wait "$homebridge_pid"
+              status=$?
+              cat "$runtime_root/virtual-valve-homebridge.log"
+              echo "Homebridge exited before publishing the virtual Valve (status $status)."
+              exit 1
+            fi
+            if grep -Fq "Adding Accessory valve" "$runtime_root/virtual-valve-homebridge.log" &&
+               grep -Fq "CI Virtual Valve" "$runtime_root/virtual-valve-homebridge.log" &&
+               grep -Fq "is running on port 51827" "$runtime_root/virtual-valve-homebridge.log"; then
+              break
+            fi
+            sleep 1
+          done
+          if ! grep -Fq "Adding Accessory valve" "$runtime_root/virtual-valve-homebridge.log" ||
+             ! grep -Fq "CI Virtual Valve" "$runtime_root/virtual-valve-homebridge.log" ||
+             ! grep -Fq "is running on port 51827" "$runtime_root/virtual-valve-homebridge.log"; then
+            kill "$homebridge_pid" 2>/dev/null
+            wait "$homebridge_pid" 2>/dev/null
+            cat "$runtime_root/virtual-valve-homebridge.log"
+            echo "Homebridge did not initialize the configured virtual Valve accessory."
+            exit 1
+          fi
+          kill -INT "$homebridge_pid"
+          wait "$homebridge_pid"
+          status=$?
+          set -e
+          cat "$runtime_root/virtual-valve-homebridge.log"
+          if [ "$status" -ne 0 ]; then
+            echo "Homebridge with the virtual Valve did not shut down cleanly (status $status)."
             exit "$status"
           fi
       - name: Audit release-candidate npm archive
